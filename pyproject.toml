@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multicolumn-pdf-to-epub"
+version = "0.1.0"
+description = "Zero-defect, faithfulness-gated multi-column PDF to EPUB 3.3 & Obsidian Markdown reflow engine for broadsheets, academic journals, and archival print."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+authors = [
+  {name = "zzmcheguevara-svg"}
+]
+keywords = ["pdf-to-epub", "epub3", "multi-column", "ocr", "document-layout-analysis", "obsidian", "local-llm", "academic-tools"]
+dependencies = [
+  "pypdfium2>=4.30.0",
+  "pypdf>=4.0.0",
+  "Pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+demo = ["reportlab>=4.0.0"]
+
+[project.scripts]
+mc-pdf2epub = "multicolumn_epub.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/zzmcheguevara-svg/multicolumn-pdf-to-epub"
+Repository = "https://github.com/zzmcheguevara-svg/multicolumn-pdf-to-epub"
+Issues = "https://github.com/zzmcheguevara-svg/multicolumn-pdf-to-epub/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+multicolumn_epub = ["profiles.json"]

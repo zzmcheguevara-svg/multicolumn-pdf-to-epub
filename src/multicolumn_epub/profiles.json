@@ -1,0 +1,265 @@
+{
+  "keep_page_types": [
+    "news",
+    "opinion",
+    "business",
+    "world",
+    "science",
+    "culture"
+  ],
+  "limited_page_types": {
+    "markets_data": 1
+  },
+  "exclude_page_types": [
+    "sports",
+    "ads",
+    "legal_notice",
+    "puzzles",
+    "obituaries",
+    "weather",
+    "tv_listings"
+  ],
+  "global_exclude_patterns": [
+    {"type": "ads", "pattern": "(?i)^\\s*advertisement\\s*$|\\badvertisement\\s+advertisement\\b", "max_chars": 900},
+    {"type": "legal_notice", "pattern": "(?i)trustee['’]?s\\s+sale|public\\s+notice\\s+for\\s+the\\s+sale|notice\\s+of\\s+public\\s+hearing|zoning\\s+board|eeo,\\s*d/m/wbe|foreclosure|brock\\s+and\\s+scott"},
+    {"type": "puzzles", "pattern": "(?i)\\bsu\\s*doku\\b|\\bcrossword\\b|\\bjumble\\b|unscramble\\s+the\\s+four\\s+jumbles|difficulty\\s+rating\\s*✮|\\bhoroscope\\b|aries\\s*\\(march\\s*21"},
+    {"type": "sports", "pattern": "(?i)\\b(sports|scoreboard|nfl|nba|mlb|nhl|ncaa|american\\s+conference|national\\s+conference|pga\\s+tour|box\\s+score|hockey|standings)\\b"},
+    {"type": "tv_listings", "pattern": "(?i)\\btv\\s+listings\\b|\\btonight['’]?s\\s+highlights\\b"},
+    {"type": "obituaries", "pattern": "(?i)\\bobituaries\\b|\\bdeath\\s+notices\\b"}
+  ],
+  "publications": {
+    "The Wall Street Journal": {
+      "code": "WSJ",
+      "zh": "华尔街日报",
+      "aliases": ["wall street journal", "wsj", "wall street jornal"],
+      "category": "全球商业财经第一大报",
+      "difficulty": "高",
+      "positioning": "美国商业、金融与全球资本市场第一权威，立场偏向自由市场与财政保守主义。",
+      "strengths": "企业并购、财报深挖、宏观货币政策、科技算力基建与华尔街机构动向。",
+      "flagship_columns": [
+        {"name": "What's News", "zh": "A1 全球商业政经速览", "keywords": ["WHAT'S NEWS", "WORLD-WIDE", "BUSINESS AND FINANCE"], "priority": 5},
+        {"name": "A-hed", "zh": "头版深度趣闻特稿", "keywords": ["A-HED"], "priority": 5},
+        {"name": "Heard on the Street", "zh": "华尔街机构估值与商业短评", "keywords": ["HEARD ON THE STREET"], "priority": 5},
+        {"name": "Review & Outlook", "zh": "WSJ 标志性社论", "keywords": ["REVIEW & OUTLOOK", "OPINION", "EDITORIAL"], "priority": 5},
+        {"name": "Exchange / Markets", "zh": "全球市场深度分析", "keywords": ["MARKETS", "EXCHANGE"], "priority": 4}
+      ],
+      "section_rules": [
+        {"section": "Front Page / What's News", "page_type": "news", "pattern": "(?i)what['’]?s\\s+news|\\bA1\\b"},
+        {"section": "U.S. News & Tech", "page_type": "news", "pattern": "(?i)u\\.s\\.\\s+news|midterm|elections|artificial\\s+intelligence|\\bA[2-9]\\b|\\bA10\\b"},
+        {"section": "World News", "page_type": "world", "pattern": "(?i)world\\s+news"},
+        {"section": "Opinion & Review", "page_type": "opinion", "pattern": "(?i)opinion|review\\s*&\\s*outlook|letters\\s+to\\s+the\\s+editor|editorial|\\bA1[4-7]\\b"},
+        {"section": "Arts & Personal Journal", "page_type": "culture", "pattern": "(?i)arts\\s+in\\s+review|personal\\s+journal|\\bA1[1-3]\\b"},
+        {"section": "Business & Finance", "page_type": "business", "pattern": "(?i)business\\s*&\\s*finance|tech|heard\\s+on\\s+the\\s+street|\\bexchange\\b|\\bB[1-5]\\b|\\bB1[0-4]\\b"},
+        {"section": "Markets Data", "page_type": "markets_data", "pattern": "(?i)markets\\s+digest|borrowing\\s+benchmarks|net\\s+ytd|fund\\s+nav|metal\\s*&\\s*petroleum|consumer\\s+rates|\\bB[6-9]\\b"}
+      ]
+    },
+    "The New York Times": {
+      "code": "NYT",
+      "zh": "纽约时报·美国主报",
+      "aliases": ["the new york times", "new york times", "nyt "],
+      "category": "综合性国家记录报 (Paper of Record)",
+      "difficulty": "中高",
+      "positioning": "全美公信力最高的综合性大报，以深度调查、全球驻外采编网络和长篇叙事见长。",
+      "strengths": "白宫与联邦政策、地缘外交、反垄断科技监管、科学医学前沿及高阶社论修辞。",
+      "flagship_columns": [
+        {"name": "A1 Front Page", "zh": "国家记录报头版长文", "keywords": ["THE NEW YORK TIMES", "A1"], "priority": 5},
+        {"name": "Business Day", "zh": "商业、宏观经济与科技监管", "keywords": ["BUSINESS DAY"], "priority": 5},
+        {"name": "Opinion / Guest Essay", "zh": "主报社论与客座长评", "keywords": ["OPINION", "EDITORIAL", "GUEST ESSAY"], "priority": 5},
+        {"name": "International / World", "zh": "全球地缘战地深度报道", "keywords": ["INTERNATIONAL", "WORLD"], "priority": 4},
+        {"name": "Science Times", "zh": "前沿科学与医学专题", "keywords": ["SCIENCE"], "priority": 4}
+      ],
+      "section_rules": [
+        {"section": "Front Page (A1)", "page_type": "news", "pattern": "(?i)all\\s+the\\s+news\\s+that['’]?s\\s+fit\\s+to\\s+print|\\bA1\\b"},
+        {"section": "International / World", "page_type": "world", "pattern": "(?i)international|world"},
+        {"section": "National / Politics", "page_type": "news", "pattern": "(?i)national|politics|election|congress"},
+        {"section": "Science & Health", "page_type": "science", "pattern": "(?i)science\\s*times|\\bhealth\\b"},
+        {"section": "Opinion & Editorials", "page_type": "opinion", "pattern": "(?i)opinion|editorial|letters"},
+        {"section": "Business Day", "page_type": "business", "pattern": "(?i)business\\s*day|\\bdealbook\\b"},
+        {"section": "Arts & Culture", "page_type": "culture", "pattern": "(?i)\\barts\\b|culture|books|critics"}
+      ]
+    },
+    "The Washington Post": {
+      "code": "WAPO",
+      "zh": "华盛顿邮报",
+      "aliases": ["washington post", "wapo"],
+      "category": "美国首都政治与政策旗舰",
+      "difficulty": "中高",
+      "positioning": "扎根华盛顿特区，最擅长剖析联邦政府运作、国会立法博弈与情报安全内幕。",
+      "strengths": "美国两党选举版图、最高法院、外交战略、公共政策辩论与深度调查。",
+      "flagship_columns": [
+        {"name": "The Nation / Politics", "zh": "联邦政情与国会权力博弈", "keywords": ["THE NATION", "POLITICS"], "priority": 5},
+        {"name": "Opinions", "zh": "首都智库与知名专栏辩论", "keywords": ["OPINION", "THURSDAY OPINION", "GEORGE F. WILL"], "priority": 5},
+        {"name": "Economy & Business", "zh": "宏观政策与经济影响", "keywords": ["ECONOMY & BUSINESS", "BUSINESS"], "priority": 4},
+        {"name": "The World", "zh": "华府视角外交要闻", "keywords": ["THE WORLD"], "priority": 4}
+      ],
+      "section_rules": [
+        {"section": "Front Page (A1-A2)", "page_type": "news", "pattern": "(?i)democracy\\s+dies\\s+in\\s+darkness|\\bA[12]\\b"},
+        {"section": "The Nation / Politics", "page_type": "news", "pattern": "(?i)the\\s+nation|politics|midterm|election|\\bA(?:[3-9]|1[0-3])\\b"},
+        {"section": "The World", "page_type": "world", "pattern": "(?i)the\\s+world"},
+        {"section": "Economy & Business", "page_type": "business", "pattern": "(?i)economy\\s*&\\s*business|\\bbusiness\\b"},
+        {"section": "Opinion", "page_type": "opinion", "pattern": "(?i)\\bopinion\\b|editorial|george\\s+f\\.?\\s+will|abcde\\s+an\\s+independent"},
+        {"section": "Style & Culture", "page_type": "culture", "pattern": "(?i)\\bstyle\\b|\\bB[1-6]\\b"},
+        {"section": "Metro Local", "page_type": "news", "pattern": "\\b(?:METRO|THE DISTRICT|VIRGINIA|MARYLAND|B1[3-7])\\b"}
+      ]
+    },
+    "Financial Times (US Edition)": {
+      "code": "FT",
+      "zh": "金融时报·美版",
+      "aliases": ["ft us", "financial times us"],
+      "category": "全球顶级金融政经日报",
+      "difficulty": "高",
+      "positioning": "以全球资本流动与跨国政经博弈为基准，行文极度冷静克制、逻辑密度最高。",
+      "strengths": "全球主权债、欧洲/亚太地缘政治对商业的影响、跨国企业估值分析。",
+      "flagship_columns": [
+        {"name": "Lex Column", "zh": "FT 灵魂短评（高密度数据论证）", "keywords": ["LEX"], "priority": 5},
+        {"name": "The FT View", "zh": "金融时报社论立场", "keywords": ["THE FT VIEW", "EDITORIAL"], "priority": 5},
+        {"name": "Companies & Markets", "zh": "跨国公司与并购市场", "keywords": ["COMPANIES & MARKETS", "COMPANIES"], "priority": 5},
+        {"name": "Opinion / Big Read", "zh": "Martin Wolf 等大师长评与深度专题", "keywords": ["OPINION", "BIG READ", "COMMENT"], "priority": 5}
+      ],
+      "section_rules": [
+        {"section": "Front Page", "page_type": "news", "pattern": "(?i)financial\\s+times.*world\\s+business"},
+        {"section": "Lex Column", "page_type": "opinion", "pattern": "(?i)\\blex\\b"},
+        {"section": "Opinion & The FT View", "page_type": "opinion", "pattern": "(?i)opinion|the\\s+ft\\s+view|letters|comment|martin\\s+wolf"},
+        {"section": "Companies & Markets", "page_type": "business", "pattern": "(?i)companies\\s*&\\s*markets|special\\s+report|companies|tech"},
+        {"section": "Market Data", "page_type": "markets_data", "pattern": "(?i)market\\s+data|markets\\s+snapshot|currencies|commodities"},
+        {"section": "International / News", "page_type": "world", "pattern": "(?i)world\\s+news|international|us\\s+&\\s+canada|europe|asia|midterms|financial\\s+times"}
+      ]
+    },
+    "USA Today": {
+      "code": "USAT",
+      "zh": "今日美国",
+      "aliases": ["usa today"],
+      "category": "全美发行量领先的大众日报",
+      "difficulty": "中",
+      "positioning": "全美覆盖面最广的全国性平民日报，句式简练、善用数据图解、紧贴日常消费与民生。",
+      "strengths": "全美公共议题快速扫描、消费者维权与电信财经、流行文化与畅销书趋势。",
+      "flagship_columns": [
+        {"name": "News 1A", "zh": "全美核心新闻导览", "keywords": ["USA TODAY NEWS", "NEWS"], "priority": 4},
+        {"name": "Money", "zh": "大众个人理财与消费商业", "keywords": ["USA TODAY MONEY", "MONEY"], "priority": 4},
+        {"name": "Opinion", "zh": "全美民意社论", "keywords": ["OPINION"], "priority": 4},
+        {"name": "Life", "zh": "文化生活与全美畅销书单", "keywords": ["USA TODAY LIFE", "BEST-SELLING BOOKS"], "priority": 3}
+      ],
+      "section_rules": [
+        {"section": "News", "page_type": "news", "pattern": "(?i)usa\\s*today\\s*news|nation\\s*&\\s*world"},
+        {"section": "Opinion", "page_type": "opinion", "pattern": "(?i)\\bopinion\\b"},
+        {"section": "Money", "page_type": "business", "pattern": "(?i)usa\\s*today\\s*money|\\bmoney\\b"},
+        {"section": "Life & Books", "page_type": "culture", "pattern": "(?i)usa\\s*today\\s*life|best-selling\\s+books"}
+      ]
+    },
+    "Los Angeles Times": {
+      "code": "LAT",
+      "zh": "洛杉矶时报",
+      "aliases": ["la times", "los angeles times", "los-angeles-times"],
+      "category": "美国西海岸第一大报",
+      "difficulty": "中高",
+      "positioning": "立足加州和太平洋沿岸，兼具全国深度调查视野与对拉美/亚太/好莱坞产业的独到观察。",
+      "strengths": "好莱坞与流媒体娱乐产业、加州气候与能源转型、硅谷与南加州创投。",
+      "flagship_columns": [
+        {"name": "California", "zh": "加州政策与西海岸深度", "keywords": ["CALIFORNIA"], "priority": 4},
+        {"name": "Business", "zh": "西海岸科技与文娱商业", "keywords": ["BUSINESS"], "priority": 4},
+        {"name": "Opinion / Voices", "zh": "西海岸公共评论", "keywords": ["OPINION", "VOICES"], "priority": 4},
+        {"name": "Calendar", "zh": "好莱坞与影视文艺评论", "keywords": ["CALENDAR", "ENTERTAINMENT"], "priority": 3}
+      ],
+      "section_rules": [
+        {"section": "Science & Environment", "page_type": "science", "pattern": "(?i)\\bscience\\b"},
+        {"section": "California", "page_type": "news", "pattern": "(?i)\\bcalifornia\\b"},
+        {"section": "Business", "page_type": "business", "pattern": "(?i)\\bbusiness\\b"},
+        {"section": "Opinion / Voices", "page_type": "opinion", "pattern": "(?i)\\bopinion\\b|\\bvoices\\b|editorial"},
+        {"section": "Calendar / Arts", "page_type": "culture", "pattern": "(?i)\\bcalendar\\b|arts"},
+        {"section": "Front Page & Nation", "page_type": "news", "pattern": "(?i)los\\s+angeles\\s+times|the\\s+nation|world|election|\\bA\\d{1,2}\\b"}
+      ]
+    },
+    "Chicago Tribune": {
+      "code": "CT",
+      "zh": "芝加哥论坛报",
+      "aliases": ["chicago tribune"],
+      "category": "美国中西部权威大报",
+      "difficulty": "中高",
+      "positioning": "中西部工业、农业与交通枢纽的核心大报，社论逻辑严谨，关注地方治理与零售制造业。",
+      "strengths": "中西部产业与就业、大宗商品腹地观察、市政与教育改革社论。",
+      "flagship_columns": [
+        {"name": "Editorials & Commentary", "zh": "中西部稳健社论与评论", "keywords": ["OPINION", "EDITORIAL", "COMMENTARY"], "priority": 4},
+        {"name": "Business", "zh": "中西部产业、零售与职场专栏", "keywords": ["BUSINESS", "WORKING LUNCH"], "priority": 4}
+      ],
+      "section_rules": [
+        {"section": "Opinion", "page_type": "opinion", "pattern": "(?i)\\bopinion\\b|editorial|voice\\s+of\\s+the\\s+people"},
+        {"section": "Business", "page_type": "business", "pattern": "(?i)\\bbusiness\\b|working\\s+lunch"},
+        {"section": "Arts & Living", "page_type": "culture", "pattern": "(?i)arts\\s*&\\s*living|entertainment|dining"},
+        {"section": "News / Metro", "page_type": "news", "pattern": "(?i)chicago\\s+tribune|chicagoland|nation\\s*&\\s*world"}
+      ]
+    },
+    "The Boston Globe": {
+      "code": "BG",
+      "zh": "波士顿环球报",
+      "aliases": ["boston globe"],
+      "category": "新英格兰与高校科研重镇大报",
+      "difficulty": "中高",
+      "positioning": "背靠波士顿学术与生物医药产业带，拥有传奇的调查报道传统与高知识密度社论。",
+      "strengths": "生物医药与 AI 硬科技孵化、高等教育与科研政策、深度调查（Spotlight 传统）。",
+      "flagship_columns": [
+        {"name": "Spotlight / Investigations", "zh": "深度调查特稿", "keywords": ["SPOTLIGHT", "INVESTIGATION"], "priority": 5},
+        {"name": "Ideas / Opinion", "zh": "高校学者思想与社论", "keywords": ["OPINION", "EDITORIAL", "IDEAS"], "priority": 5},
+        {"name": "Business", "zh": "生物医药、高校科技与新英格兰经济", "keywords": ["BUSINESS"], "priority": 4}
+      ],
+      "section_rules": [
+        {"section": "Front Page & Region", "page_type": "news", "pattern": "(?i)the\\s+boston\\s+globe|the\\s+region|metro"},
+        {"section": "Editorial & Opinion", "page_type": "opinion", "pattern": "(?i)editorial|opinion|ideas"},
+        {"section": "Business", "page_type": "business", "pattern": "(?i)\\bbusiness\\b"}
+      ]
+    },
+    "New York Post": {
+      "code": "NYP",
+      "zh": "纽约邮报",
+      "aliases": ["new york post", "ny post"],
+      "category": "全美最具话题张力的都市小报",
+      "difficulty": "中",
+      "positioning": "以极具冲击力的标题语言（Headlinese）、强硬右翼市政立场和敏锐的都会嗅觉著称。",
+      "strengths": "纽约政商内幕、地产与金融街花边、地道美式俚语与舆论风向标。",
+      "flagship_columns": [
+        {"name": "Cover & News", "zh": "标志性头版大标题与都会快讯", "keywords": ["NEW YORK POST", "NEWS"], "priority": 4},
+        {"name": "Opinion / Editorial", "zh": "立场鲜明的都市社论短评", "keywords": ["OPINION", "EDITORIAL", "POST OPINION"], "priority": 4},
+        {"name": "Business", "zh": "华尔街与媒体圈商业快讯", "keywords": ["BUSINESS"], "priority": 4},
+        {"name": "Page Six", "zh": "全美著名名人政商八卦（低权重保留）", "keywords": ["PAGE SIX"], "priority": 2}
+      ],
+      "section_rules": [
+        {"section": "Page Six", "page_type": "culture", "pattern": "(?i)page\\s+six"},
+        {"section": "Opinion", "page_type": "opinion", "pattern": "(?i)\\bopinion\\b|editorial|miranda\\s+devine"},
+        {"section": "Business", "page_type": "business", "pattern": "(?i)\\bbusiness\\b"},
+        {"section": "News & Election", "page_type": "news", "pattern": "(?i)new\\s+york\\s+post|election\\s+2026|\\bnews\\b"}
+      ]
+    },
+    "New York Daily News": {
+      "code": "NYDN",
+      "zh": "纽约每日新闻",
+      "aliases": ["daily news", "ny daily news", "new york daily news"],
+      "category": "纽约都会平民视角日报",
+      "difficulty": "中",
+      "positioning": "长期关注纽约市政厅、地铁治安、劳工民生与草根意见表达的都会日报。",
+      "strengths": "纽约市基层治理、司法案件跟踪、市民民意专栏（Voice of the People）。",
+      "flagship_columns": [
+        {"name": "New York Local", "zh": "纽约都会突发与市政", "keywords": ["NEW YORK DAILY NEWS", "NEW YORK"], "priority": 4},
+        {"name": "Opinion & Voice of the People", "zh": "社论与纽约市民声音", "keywords": ["OPINION", "VOICE OF THE PEOPLE", "EDITORIAL"], "priority": 4}
+      ],
+      "section_rules": [
+        {"section": "Opinion", "page_type": "opinion", "pattern": "(?i)\\bopinion\\b|editorial|voice\\s+of\\s+the\\s+people|bramhall"},
+        {"section": "Arts & Entertainment", "page_type": "culture", "pattern": "(?i)movie\\s+review|entertainment|arts|theater"},
+        {"section": "New York Local", "page_type": "news", "pattern": "(?i)daily\\s+news|nydailynews\\.com|new\\s+york"}
+      ]
+    },
+    "The New York Times International": {
+      "code": "NYTI",
+      "zh": "纽约时报·国际版",
+      "aliases": ["nyt international", "new york times international"],
+      "category": "全球驻外精编版",
+      "difficulty": "中高",
+      "positioning": "纽约时报面向全球发行的国际精编版；当批次已含美国主报时自动去重跳过。",
+      "strengths": "全球地缘政治与国际贸易精选。",
+      "flagship_columns": [
+        {"name": "International Cover", "zh": "国际版头版", "keywords": ["INTERNATIONAL"], "priority": 4}
+      ],
+      "section_rules": [
+        {"section": "World & Opinion", "page_type": "world", "pattern": "(?i)world|international|opinion|business"}
+      ]
+    }
+  }
+}

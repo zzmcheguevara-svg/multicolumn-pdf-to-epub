@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+title: "Multi-Column PDF to EPUB: A Faithfulness-Gated Layout Reflow and Curation Engine"
+message: "If you use this software or benchmark methodology in academic research or digital humanities workflows, please cite it using the metadata below."
+type: software
+authors:
+  - alias: zzmcheguevara-svg
+version: "0.1.0"
+date-released: "2026-12-11"
+license: Apache-2.0
+repository-code: "https://github.com/zzmcheguevara-svg/multicolumn-pdf-to-epub"
+keywords:
+  - document-layout-analysis
+  - multi-column-pdf
+  - epub3
+  - ocr-post-correction
+  - faithfulness-verification
+  - digital-humanities
