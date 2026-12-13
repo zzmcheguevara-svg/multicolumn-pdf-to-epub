@@ -19,10 +19,10 @@ Dense multi-column publications (broadsheets, double-column scholarly proceeding
 - Adjacent sidebar briefs, market tables, and navigation chrome contaminate main features;
 - Front-page stories truncate mid-sentence instead of chasing inside-page continuations (`A1 -> A14`).
 
-**`multicolumn-pdf-to-epub`** decouples **geometric vector/OCR layout recovery** from **lightweight local semantic triage** and **faithfulness-gated proofreading**:
-1. **Zero LLM Rewriting of Source Prose**: Editorial guide cards sit strictly above the article; original bodies are preserved verbatim and audited deterministically (`validate_proofread_record`).
-2. **Local-First Hybrid Intelligence**: Combines deterministic typographic scoring with optional compact local decision models (2B advisory classification) and local semantic continuity indexing—minimizing cloud token costs.
-3. **Zero External Heavy Runtimes**: Compiles standards-compliant **EPUB 3.3** + **Obsidian Markdown** in pure Python stdlib with strict `ArticleIR` schema validation and host-path leak redaction.
+**`multicolumn-pdf-to-epub`** decouples **geometric vector/OCR layout recovery** from **lightweight local semantic triage**, **faithfulness-gated proofreading**, and **deterministic release certification**:
+1. **Bilingual Editorial Guide Cards + 100% Uncut Verbatim English Prose**: Localized/Chinese editorial guide cards (`title_zh`, `overview_zh`, `key_points_zh`, `why_read_zh`) sit strictly above each article; the original English article bodies are preserved 100% uncut and verbatim—never summarized, truncated, dropped, or switched to English-only—and audited deterministically (`validate_proofread_record`).
+2. **v0.2.0 Deterministic Release Gate & Source-SHA256-Bound Proofreading**: Strict proofreading (`strict=True`) binds `proofread_in`/`proofread_out` records to source PDF SHA-256 digests (`_sha256_file`), enforces 100% `article_id` and `raw_text` parity, rejects `input_truncated=True`, `source_verified=False`, and untrusted `[注：原报...]` truncation annotations, and runs `validate_formal_articles()` before atomic no-clobber publication (`publish_no_clobber()`).
+3. **Local-First Hybrid Intelligence & Zero Heavy Runtimes**: Combines deterministic typographic scoring with optional compact local decision models and local semantic continuity indexing, compiling standards-compliant **EPUB 3.3** + **Obsidian Markdown** in pure Python stdlib with strict `ArticleIR` schema validation and host-path leak redaction.
 
 ---
 
@@ -34,8 +34,9 @@ Dense multi-column publications (broadsheets, double-column scholarly proceeding
 | Broken words & ligatures | `advan tages`, `offcer`, `\ufffe` | Automated soft-hyphen & ligature join + `broken_word_count == 0` gate |
 | Drop-cap initial loss | `istory shows...` | Layout-aware drop-cap merge (`History shows...`) |
 | Adjacent brief / box bleed | World briefs & stock tables mixed in | Multi-column per-column `stop_y[col]` bounds + chrome stripping |
-| Mid-sentence truncated endings | Stops at page bottom or jump box | Jump-page chasing + `clean_ending_rate == 1.000` release gate |
-| Hallucinated paraphrasing | Unbounded LLM rewrite | Strict content-word overlap & faithfulness validator |
+| Mid-sentence truncated endings | Stops at page bottom or jump box | Jump-page chasing + `clean_ending_rate == 1.000` + `[注：原报...]` rejection |
+| Silent source drift / clobbering | Unverified batch edits or overwrites | Source PDF SHA-256 binding (`strict=True`) + atomic `os.link` no-clobber publish |
+| Hallucinated paraphrasing | Unbounded LLM rewrite | Strict content-word overlap & faithfulness validator + `validate_formal_articles` |
 
 ---
 
@@ -92,7 +93,8 @@ mc-pdf2epub classify --dir ./my_pdfs --date 2026-12-10 --papers ALL
 mc-pdf2epub build --dir ./my_pdfs --date 2026-12-10 --papers ALL --export-proofread ./my_pdfs/proofread
 
 # Stage 4: Merge validated proofread outputs & compile EPUB 3.3 + Markdown
-mc-pdf2epub build --dir ./my_pdfs --date 2026-12-10 --papers ALL --proofread-dir ./my_pdfs/proofread
+# (Use --strict-release for v0.2.0 SHA-256 source binding, formal release gate, and atomic no-clobber publish)
+mc-pdf2epub build --dir ./my_pdfs --date 2026-12-10 --papers ALL --proofread-dir ./my_pdfs/proofread --strict-release
 
 # Stage 5: Audit EPUB3 XML validity, path privacy, broken words, and endings
 mc-pdf2epub audit --epub ./output/clippings/2026-12-10/2026-12-10_深度报道与专栏.epub \
@@ -126,7 +128,7 @@ If you use `multicolumn-pdf-to-epub` or its reflow fidelity benchmark in scholar
   author       = {zzmcheguevara-svg},
   title        = {Multi-Column PDF to EPUB: A Faithfulness-Gated Layout Reflow and Curation Engine},
   year         = {2026},
-  version      = {0.1.0},
+  version      = {0.2.0},
   license      = {Apache-2.0},
   url          = {https://github.com/zzmcheguevara-svg/multicolumn-pdf-to-epub}
 }

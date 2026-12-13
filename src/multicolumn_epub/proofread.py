@@ -1,20 +1,25 @@
 """
-Full-Text Proofreading Stage & Faithfulness Validation Gate (`news.proofread`).
+Full-Text Proofreading Stage & Faithfulness Validation Gate (`multicolumn_epub.proofread`).
 
-Bridges deterministic multi-column extraction with Antigravity full-text proofreading:
+Bridges deterministic multi-column extraction with full-text proofreading:
   1. `export_proofread_batches`: splits selected `ArticleIR`s + quality audit telemetry
-     into `proofread_in/batch_NN.json`.
+     into `proofread_in/batch_NN.json` with source-PDF SHA-256 digests and no-clobber checks.
   2. `validate_proofread_record`: ensures proofread text preserves original factual words
      (content-word overlap >= 0.78, or >= 0.50 with `removed_bleed=True`), rejects
-     residual broken ligatures / newspaper chrome, and requires clean sentence endings.
-  3. `merge_proofread_batches`: validates `proofread_out/batch_*.json` and updates
-     each `ArticleIR`'s blocks and word counts cleanly.
+     residual broken ligatures / newspaper chrome / untrusted truncation annotations,
+     and requires clean sentence endings.
+  3. `merge_proofread_batches`: validates `proofread_out/batch_*.json` (with optional
+     `strict=True` release-gate enforcement) and updates each `ArticleIR`'s blocks and
+     word counts cleanly.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -22,12 +27,49 @@ from .article_ir import ArticleIR, reflow_blocks, resolve_source_pdf, sanitize_t
 from .deep_extractor import _BROKEN_LIGATURE_RE, _CHROME_STOP_LINE_RE, audit_article_text
 
 _WORD_ALPHA_RE = re.compile(r"[a-z]{3,}")
-_TRAILING_JUMP_RE = re.compile(r"(?i)\b(?:continued\s+on\s+(?:page\s+)?[a-z]?\d{1,3}|please\s+turn\s+to\s+page)\s*\.?\s*$")
-_CLEAN_ENDING_RE = re.compile(r'(?:[.!?]["”’\')\]]*|\[注：原报[^\]]+\])\s*$')
+_TRAILING_JUMP_RE = re.compile(
+    r"(?i)\b(?:continued\s+on\s+(?:page\s+)?[a-z]?\d{1,3}|please\s+turn\s+to\s+page)\s*\.?\s*$"
+)
+_CLEAN_ENDING_RE = re.compile(r'[.!?]["”’\')\]]*\s*$')
 
 
 def _article_raw_text(ir: ArticleIR) -> str:
     return "\n\n".join(b.text for b in ir.blocks if b.text.strip())
+
+
+def _sha256_file(path: Path) -> str:
+    """Compute the SHA-256 hex digest of a file."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    """Atomically write bytes to a regular file, rejecting symlink targets."""
+    target = Path(path)
+    if target.is_symlink():
+        raise FileExistsError(f"Refusing to write through symlink: {target}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Optional[Path] = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=target.parent,
+            prefix=f".{target.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
 
 def export_proofread_batches(
@@ -38,15 +80,15 @@ def export_proofread_batches(
     batch_size: int = 5,
 ) -> Dict[str, Any]:
     """Export full extracted text and audit diagnostics into `proofread_in/batch_NN.json`."""
+    if not articles_ir or batch_size <= 0:
+        raise ValueError("No proofread records or invalid batch size")
+
     out_dir = Path(out_dir)
     in_dir = out_dir / "proofread_in"
     (out_dir / "proofread_out").mkdir(parents=True, exist_ok=True)
     in_dir.mkdir(parents=True, exist_ok=True)
 
-    # Clear old batch files so batches match current selection cleanly
-    for old in in_dir.glob("batch_*.json"):
-        old.unlink(missing_ok=True)
-
+    digests: Dict[Path, str] = {}
     records: List[Dict[str, Any]] = []
     needs_count = 0
     clean_end_count = 0
@@ -60,6 +102,8 @@ def export_proofread_batches(
             clean_end_count += 1
 
         pdf_p = resolve_source_pdf({"code": ir.code, "newspaper_en": ir.newspaper_en}, source_dir, plans)
+        if pdf_p and pdf_p.is_file() and pdf_p not in digests:
+            digests[pdf_p] = _sha256_file(pdf_p)
         records.append({
             "article_id": ir.article_id,
             "code": ir.code,
@@ -72,20 +116,27 @@ def export_proofread_batches(
             "subtitle": ir.subtitle,
             "byline": ir.byline,
             "source_pdf_path": str(pdf_p) if pdf_p else "",
+            "source_sha256": digests.get(pdf_p) if pdf_p else None,
             "raw_text": raw_text,
             "quality_audit": audit,
         })
 
+    pending: Dict[Path, bytes] = {}
     batch_files: List[str] = []
-    for idx in range(0, len(records), max(1, batch_size)):
-        chunk = records[idx : idx + max(1, batch_size)]
-        b_num = (idx // max(1, batch_size)) + 1
+    for idx in range(0, len(records), batch_size):
+        chunk = records[idx : idx + batch_size]
+        b_num = (idx // batch_size) + 1
         b_path = in_dir / f"batch_{b_num:02d}.json"
-        b_path.write_text(
-            json.dumps({"batch": b_num, "count": len(chunk), "articles": chunk}, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        payload = {"batch": b_num, "count": len(chunk), "articles": chunk}
+        pending[b_path] = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
         batch_files.append(str(b_path))
+
+    for old in in_dir.glob("batch_*.json"):
+        if old not in pending or old.is_symlink() or old.read_bytes() != pending[old]:
+            raise FileExistsError("Different proof sources. Keep the current review and use a new directory.")
+    for path, data in pending.items():
+        if not path.exists():
+            _atomic_write(path, data)
 
     return {
         "proofread_dir": str(out_dir),
@@ -112,9 +163,11 @@ def validate_proofread_record(
     clean_orig = sanitize_text(orig_text)
     clean_new = sanitize_text(proofread_text)
 
+    if re.search(r"\[注：原报[^\]]+\]\s*$", clean_new):
+        errors.append("untrusted_editorial_ending_annotation")
+
     if len(clean_new.split()) < 40:
         errors.append(f"too_short_after_proofread:{len(clean_new.split())}")
-        return False, errors
 
     if "\ufffe" in clean_new or "\u00ad" in clean_new:
         errors.append("unresolved_soft_hyphen_chars")
@@ -182,12 +235,116 @@ def _load_proofread_map(proofread_dir: Path) -> Dict[str, Dict[str, Any]]:
     return records
 
 
+def _load_batches(
+    out_dir: Path,
+    filename: Optional[str] = None,
+) -> Tuple[Dict[str, Dict[str, Any]], List[str]]:
+    """Load a proofread batch directory without silently accepting malformed or duplicate records."""
+    if not out_dir.is_dir():
+        return {}, [f"proofread_output_dir_missing:{out_dir}"]
+    records: Dict[str, Dict[str, Any]] = {}
+    errors: List[str] = []
+    files = [out_dir / filename] if filename else sorted(out_dir.glob("batch_*.json"))
+    if not files:
+        errors.append("proofread_output_batches_missing")
+    for path in files:
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            errors.append(f"invalid_json:{path.name}:{type(exc).__name__}")
+            continue
+        items = payload.get("articles") if isinstance(payload, dict) else payload
+        if not isinstance(items, list):
+            errors.append(f"invalid_articles_list:{path.name}")
+            continue
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict):
+                errors.append(f"invalid_record:{path.name}:{idx}")
+                continue
+            aid = str(item.get("article_id") or "").strip()
+            if not aid:
+                errors.append(f"missing_article_id:{path.name}:{idx}")
+            elif aid in records:
+                errors.append(f"duplicate_article_id:{aid}")
+            else:
+                records[aid] = item
+    return records, errors
+
+
 def merge_proofread_batches(
     articles_ir: List[ArticleIR],
     proofread_dir: Path,
+    *,
+    strict: bool = False,
 ) -> Dict[str, Any]:
     """Validate and apply `proofread_out/batch_*.json` outputs onto ArticleIR objects."""
-    pr_map = _load_proofread_map(proofread_dir)
+    if strict:
+        pr_map, strict_errors = _load_batches(Path(proofread_dir) / "proofread_out")
+        source_map, source_errors = _load_batches(Path(proofread_dir) / "proofread_in")
+        digests: Dict[Path, str] = {}
+        strict_errors.extend(source_errors)
+
+        expected_ids = [ir.article_id for ir in articles_ir]
+        if any(not aid for aid in expected_ids) or len(set(expected_ids)) != len(expected_ids):
+            strict_errors.append("duplicate_selected_article_id")
+        for aid in expected_ids:
+            if aid not in pr_map:
+                strict_errors.append(f"missing_proofread_article_id:{aid}")
+            if aid not in source_map:
+                strict_errors.append(f"missing_exported_source_article_id:{aid}")
+        expected_set = set(expected_ids)
+        for aid in pr_map:
+            if aid not in expected_set:
+                strict_errors.append(f"unexpected_proofread_article_id:{aid}")
+        for aid in source_map:
+            if aid not in expected_set:
+                strict_errors.append(f"unexpected_exported_source_article_id:{aid}")
+
+        for ir in articles_ir:
+            rec = pr_map.get(ir.article_id)
+            source_rec = source_map.get(ir.article_id)
+            if source_rec:
+                has_pdf_binding = bool(source_rec.get("source_sha256") or source_rec.get("source_pdf_path"))
+                if has_pdf_binding:
+                    src = Path(source_rec.get("source_pdf_path") or "")
+                    if not src.is_file() or not source_rec.get("source_sha256"):
+                        strict_errors.append(f"missing_pdf:{ir.article_id}")
+                    else:
+                        if src not in digests:
+                            digests[src] = _sha256_file(src)
+                        if (
+                            digests[src] != source_rec["source_sha256"]
+                            or ir.source_pages != source_rec.get("source_pages")
+                        ):
+                            strict_errors.append(f"source_edition_changed:{ir.article_id}")
+                elif "source_pages" in source_rec and ir.source_pages != source_rec.get("source_pages"):
+                    strict_errors.append(f"source_edition_changed:{ir.article_id}")
+
+            if rec is not None:
+                for key in ("removed_bleed", "appended_missing_ending"):
+                    if key in rec and type(rec[key]) is not bool:
+                        strict_errors.append(f"invalid_flag:{ir.article_id}:{key}")
+                if (
+                    any(
+                        rec.get(key) is False
+                        for key in ("source_verified", "full_body_verified", "continuations_verified")
+                    )
+                    or rec.get("input_truncated")
+                ):
+                    strict_errors.append(f"incomplete_review:{ir.article_id}")
+
+            if source_rec is not None and str(source_rec.get("raw_text") or "").strip() != _article_raw_text(ir).strip():
+                strict_errors.append(f"source_text_mismatch:{ir.article_id}")
+            if rec is not None and "raw_text" in rec and (
+                str(rec.get("raw_text") or "").strip() != _article_raw_text(ir).strip()
+            ):
+                strict_errors.append(f"output_source_text_mismatch:{ir.article_id}")
+
+        if strict_errors:
+            raise ValueError("Formal proofread release gate failed: " + "; ".join(strict_errors[:12]))
+    else:
+        pr_map = _load_proofread_map(proofread_dir)
+
     matched = 0
     applied = 0
     rejected: List[Dict[str, Any]] = []
@@ -230,10 +387,18 @@ def merge_proofread_batches(
     ends_clean_final = sum(
         1 for ir in articles_ir if _CLEAN_ENDING_RE.search(_article_raw_text(ir))
     )
-    return {
+    result = {
         "total_articles": len(articles_ir),
         "matched": matched,
         "applied": applied,
         "rejected": rejected,
         "ends_clean_final": ends_clean_final,
     }
+    if strict:
+        if result["applied"] != len(articles_ir) or result["rejected"]:
+            raise ValueError(
+                "Formal proofread release gate failed: not every selected article passed proofread validation"
+            )
+        if result["ends_clean_final"] != len(articles_ir):
+            raise ValueError("Formal proofread release gate failed: one or more article endings are incomplete")
+    return result

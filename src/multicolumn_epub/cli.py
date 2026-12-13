@@ -99,6 +99,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         proofread_dir=Path(args.proofread_dir) if args.proofread_dir else None,
         allowed_codes=allowed_codes,
         include_all_columns=not args.capped,
+        strict_release=bool(getattr(args, "strict_release", False)),
     )
     if res.get("mode") == "export_proofread":
         exp = res["export_proofread"]
@@ -196,6 +197,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_bld.add_argument("--no-local-search", action="store_true", help="Disable optional local semantic continuity search")
     p_bld.add_argument("--no-figures", action="store_true", help="Disable figure cropping")
     p_bld.add_argument("--no-deliver", action="store_true", help="Skip Obsidian/clippings delivery copies")
+    p_bld.add_argument(
+        "--strict-release",
+        action="store_true",
+        help="Enforce deterministic release gate, source-SHA256-bound strict proofreading, and atomic no-clobber publication",
+    )
 
     p_aud = sub.add_parser("audit", help="Run zero-defect structural EPUB3 and text-fidelity audits")
     p_aud.add_argument("--epub", help="Path to generated EPUB 3.3 file")

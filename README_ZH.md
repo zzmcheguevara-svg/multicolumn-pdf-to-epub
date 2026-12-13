@@ -10,10 +10,22 @@
 
 常规 PDF 转 EPUB 工具与纯 OCR 脚本面对三栏及以上印刷排版时，普遍存在四类致命缺陷：**跨栏串行、软连字符/连字损坏（`fi`/`fl` 断裂）、邻栏快讯与报表污染正文、跨页文章（`A1 -> A14`）断尾**。
 
-**`multicolumn-pdf-to-epub`** 采用**确定性几何边界 + 本地轻量决策 + 强制原文对照精校门禁**架构：
-1. **导读与正文严格分离**：中文/多语导读卡片仅作用于篇首；原文主体严禁 AI 改写，通过 `validate_proofread_record` 验证词重叠度与句子完整结尾。
-2. **本地优先混合智能**：Tier-1 原生矢量字符框聚类优先；可选 2B 本地决策模型分诊与本地连续性检索，大幅压缩云端 Token 开销。
-3. **零重型依赖合规交付**：纯 Python 标准库生成标准 EPUB 3.3 与 Obsidian Markdown，自动剥离/脱敏任何本地宿主路径。
+**`multicolumn-pdf-to-epub`** 采用**确定性几何边界 + 本地轻量决策 + 强制原文对照精校门禁 + v0.2.0 确定性发布闸门**架构：
+1. **双语导读卡片 + 100% 未删减英文原文**：每篇保留完整的中文编辑导读卡片（`title_zh`、`overview_zh`、`key_points_zh`、`why_read_zh`），与其下方 **100% 未删减、逐字忠实的原始英文正文**并存；严禁摘要缩水、严禁截断正文或退化为纯英文输出。
+2. **v0.2.0 源文件 SHA-256 绑定与确定性发布门禁**：`strict=True` 校对合入校验源 PDF 的 SHA-256 哈希（`_sha256_file`）与页码一致性，要求 100% `article_id` 与 `raw_text` 对齐，拦截 `input_truncated=True`、`source_verified=False` 及 `[注：原报...]` 等不可信截断批注；随后由 `validate_formal_articles()` 校验去重指纹、断词与完整句尾，并通过 `publish_no_clobber()` 原子硬链接发布，严防覆盖既有成品。
+3. **本地优先混合智能与零重型依赖合规交付**：Tier-1 原生矢量字符框聚类优先，纯 Python 标准库生成标准 EPUB 3.3 与 Obsidian Markdown，自动校验 XML 合规性并剥离任何本地宿主路径。
+
+---
+
+## CLI 严格发布流程（v0.2.0 `--strict-release`）
+
+```bash
+# 导出待校对批次（自动记录源 PDF SHA-256 与防覆盖校验）
+mc-pdf2epub build --dir ./my_pdfs --date 2026-12-10 --papers ALL --export-proofread ./my_pdfs/proofread
+
+# 合入全量校对结果并启用 v0.2.0 严格发布门禁与原子防覆盖发布
+mc-pdf2epub build --dir ./my_pdfs --date 2026-12-10 --papers ALL --proofread-dir ./my_pdfs/proofread --strict-release
+```
 
 ---
 

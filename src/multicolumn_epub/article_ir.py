@@ -1,7 +1,7 @@
 """
 Strongly Typed Article IR, Continuation Re-hydration, Cropped Figures & Guarded Ops (`news.article_ir`).
 
-Imitates `pdf2epub-ai`'s IR + OpApplier architecture inside `telegram-agent`, while
+Imitates `pdf2epub-ai`'s IR + OpApplier architecture inside `multicolumn-pdf-to-epub`, while
 enforcing strict structural validation (`ALLOWED_BLOCK_KINDS`, `ALLOWED_DIRS`) at the
 schema layer so untrusted PDF text or LLM edits can never inject markup or template syntax.
 """

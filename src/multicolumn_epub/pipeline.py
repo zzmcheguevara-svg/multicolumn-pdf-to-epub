@@ -14,19 +14,22 @@ Wires together P2–P8 modules cleanly:
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
 import subprocess
+import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .article_ir import ArticleIR, build_article_ir
 from .deep_classifier import classify_and_select_deep_articles, export_d1_candidates
 from .deliver import build_editorial_markdown_digest, deliver_deep_epub_to_obsidian, deliver_to_obsidian_vault
 from .editorial import build_editorial_package
-from .epub_builder import build_deep_reading_epub, build_deep_reading_markdown
+from .epub_builder import _PATH_LEAK_RE, build_deep_reading_epub, build_deep_reading_markdown, validate_epub
 from .page_classifier import classify_batch
 from .proofread import export_proofread_batches, merge_proofread_batches
 from .quality_gate import apply_quality_gate
+from .release_gate import publish_no_clobber, validate_formal_articles
 from .segmenter import extract_articles_for_batch
 from .synthesis import prepare_synthesis_batches, validate_and_merge_synthesis
 
@@ -131,11 +134,13 @@ def build_deep_epub_bundle(
     proofread_dir: Optional[Path] = None,
     allowed_codes: Optional[Tuple[str, ...]] = ("NYT", "WAPO", "WSJ", "FT"),
     include_all_columns: bool = True,
+    strict_release: bool = False,
 ) -> Dict[str, Any]:
     """
     Classify deep features & flagship columns, build validated ArticleIR items with
     re-hydrated continuation bodies & cropped figures, package EPUB3 + Obsidian MD,
-    and optionally deliver to clippings/, Obsidian Vault, and BOOX NoteX3.
+    and optionally enforce strict v0.2.0 deterministic release gates and atomic no-clobber
+    publication.
     """
     from .config import CLIPPINGS_DIR, ensure_external_storage
 
@@ -145,6 +150,8 @@ def build_deep_epub_bundle(
 
     idx_path = _resolve_index_json(w_dir, date_label, index_json)
     raw_payload = json.loads(idx_path.read_text(encoding="utf-8"))
+    if strict_release and isinstance(raw_payload, dict) and raw_payload.get("date_label") not in (None, date_label):
+        raise ValueError("Article index belongs to a different batch")
     articles = raw_payload.get("articles", []) if isinstance(raw_payload, dict) else raw_payload
 
     plans_path = w_dir / f"page_plans_{date_label}.json"
@@ -164,6 +171,12 @@ def build_deep_epub_bundle(
         allowed_codes=allowed_codes,
         include_all_columns=include_all_columns,
     )
+
+    if strict_release:
+        if export_proofread_dir is None and proofread_dir is None:
+            raise ValueError("Strict release mode requires --proofread-dir")
+        if not selection["selected"]:
+            raise ValueError("No articles selected for deep reading")
 
     sel_path = w_dir / f"deep_selection_{date_label}.json"
     sel_serializable = {
@@ -191,7 +204,31 @@ def build_deep_epub_bundle(
             for a in selection["selected"]
         ],
     }
-    sel_path.write_text(json.dumps(sel_serializable, ensure_ascii=False, indent=2), encoding="utf-8")
+    if strict_release:
+        if sel_path.is_symlink():
+            raise FileExistsError("Selection must be a regular local file")
+        if sel_path.exists():
+            try:
+                previous = json.loads(sel_path.read_text(encoding="utf-8"))
+                old_ids = [x.get("article_id") for x in previous.get("selected", [])]
+                new_ids = [x.get("article_id") for x in sel_serializable["selected"]]
+            except Exception as exc:
+                raise ValueError(f"Invalid previous selection: {sel_path}") from exc
+            if (
+                old_ids != new_ids
+                or previous.get("date_label") != date_label
+                or any(
+                    a.get(key) != b.get(key)
+                    for a, b in zip(previous["selected"], sel_serializable["selected"])
+                    for key in ("code", "source_pdf_page", "title", "merged_pages")
+                )
+            ):
+                raise FileExistsError(f"Existing selection record differs from current stable article IDs: {sel_path}")
+        else:
+            with sel_path.open("x", encoding="utf-8") as stream:
+                json.dump(sel_serializable, stream, ensure_ascii=False, indent=2)
+    else:
+        sel_path.write_text(json.dumps(sel_serializable, ensure_ascii=False, indent=2), encoding="utf-8")
 
     cache_dir = (w_dir / "ocr_cache") if (w_dir / "ocr_cache").is_dir() else w_dir
     img_dir = w_dir / f"_deep_images_{date_label}"
@@ -223,29 +260,80 @@ def build_deep_epub_bundle(
         }
 
     proofread_stats = None
-    if proofread_dir is not None:
-        proofread_stats = merge_proofread_batches(articles_ir, Path(proofread_dir))
+    release_audit = None
+    if strict_release:
+        proofread_stats = merge_proofread_batches(articles_ir, Path(proofread_dir), strict=True)  # type: ignore[arg-type]
+        release_audit = validate_formal_articles(articles_ir)
+    elif proofread_dir is not None:
+        proofread_stats = merge_proofread_batches(articles_ir, Path(proofread_dir), strict=False)
 
     epub_name = f"{date_label}_深度报道与专栏.epub"
     epub_dest = Path(out_epub) if out_epub else (w_dir / epub_name)
-    papers_cnt = len(plans) or len({a.get("code") for a in articles if a.get("code")})
-    epub_res = build_deep_reading_epub(
-        articles_ir=articles_ir,
-        date_label=date_label,
-        out_epub=epub_dest,
-        img_root_dir=img_dir,
-        total_source_articles=len(articles),
-        source_papers_count=papers_cnt,
-    )
-
     md_dest = Path(out_md) if out_md else (w_dir / f"deep_reading_{date_label}.md")
-    md_text = build_deep_reading_markdown(
-        articles_ir=articles_ir,
-        date_label=date_label,
-        epub_filename=epub_dest.name,
-        stats=selection["stats"],
-    )
-    md_dest.write_text(md_text, encoding="utf-8")
+    papers_cnt = len(plans) or len({a.get("code") for a in articles if a.get("code")})
+
+    if strict_release:
+        if epub_dest.exists() or epub_dest.is_symlink() or md_dest.exists() or md_dest.is_symlink():
+            existing = epub_dest if (epub_dest.exists() or epub_dest.is_symlink()) else md_dest
+            raise FileExistsError(f"Refusing to overwrite existing formal deliverable: {existing}")
+        epub_dest.parent.mkdir(parents=True, exist_ok=True)
+        md_dest.parent.mkdir(parents=True, exist_ok=True)
+        epub_stage = epub_dest.with_name(f".{epub_dest.stem}.{uuid.uuid4().hex}.staging.epub")
+        md_stage = md_dest.with_name(f".{md_dest.stem}.{uuid.uuid4().hex}.staging.md")
+        try:
+            epub_res = build_deep_reading_epub(
+                articles_ir=articles_ir,
+                date_label=date_label,
+                out_epub=epub_stage,
+                img_root_dir=img_dir,
+                total_source_articles=len(articles),
+                source_papers_count=papers_cnt,
+            )
+            validation = validate_epub(epub_stage)
+            if not validation.get("valid"):
+                raise RuntimeError(f"Formal deep EPUB validation failed: {validation.get('errors', [])}")
+            epub_res["validation"] = validation
+            md_text = build_deep_reading_markdown(
+                articles_ir=articles_ir,
+                date_label=date_label,
+                epub_filename=epub_dest.name,
+                stats=selection["stats"],
+            )
+            if _PATH_LEAK_RE.search(md_text):
+                raise ValueError("Local path leak detected in generated Markdown")
+            md_stage.write_text(md_text, encoding="utf-8")
+            publish_no_clobber(epub_stage, epub_dest)
+            try:
+                publish_no_clobber(md_stage, md_dest)
+            except BaseException:
+                epub_dest.unlink(missing_ok=True)
+                raise
+            epub_res["output_epub"] = str(epub_dest)
+        finally:
+            epub_stage.unlink(missing_ok=True)
+            md_stage.unlink(missing_ok=True)
+        epub_res["formal_release_audit"] = release_audit
+    else:
+        epub_res = build_deep_reading_epub(
+            articles_ir=articles_ir,
+            date_label=date_label,
+            out_epub=epub_dest,
+            img_root_dir=img_dir,
+            total_source_articles=len(articles),
+            source_papers_count=papers_cnt,
+        )
+        validation = validate_epub(epub_dest)
+        if not validation.get("valid"):
+            raise RuntimeError(f"Generated EPUB validation failed: {validation.get('errors', [])}")
+        epub_res["validation"] = validation
+        md_text = build_deep_reading_markdown(
+            articles_ir=articles_ir,
+            date_label=date_label,
+            epub_filename=epub_dest.name,
+            stats=selection["stats"],
+        )
+        md_dest.parent.mkdir(parents=True, exist_ok=True)
+        md_dest.write_text(md_text, encoding="utf-8")
 
     clipping_copy = None
     vault_dst = None
@@ -277,7 +365,7 @@ def build_deep_epub_bundle(
     boox_res = None
     if push_boox and EREADER_PUSH_CMD:
         proc = subprocess.run(
-            [str(BOOX_PUSH_SCRIPT), str(epub_dest)],
+            shlex.split(EREADER_PUSH_CMD) + [str(epub_dest)],
             capture_output=True,
             text=True,
             check=False,

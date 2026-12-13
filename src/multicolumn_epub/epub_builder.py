@@ -513,7 +513,7 @@ def build_deep_reading_epub(
 
     out_epub = Path(out_epub)
     out_epub.parent.mkdir(parents=True, exist_ok=True)
-    book_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"telegram-agent/deep-epub/{date_label}"))
+    book_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"multicolumn-pdf-to-epub/deep-epub/{date_label}"))
     groups = _group_by_part(articles_ir)
 
     art_href_map: Dict[str, str] = {}

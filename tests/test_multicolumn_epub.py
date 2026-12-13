@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -27,13 +29,16 @@ from multicolumn_epub import (
     detect_page_columns,
     export_proofread_batches,
     merge_proofread_batches,
+    publish_no_clobber,
     reflow_blocks,
     validate_article_ir,
     validate_epub,
+    validate_formal_articles,
     validate_proofread_record,
 )
 from multicolumn_epub.deep_classifier import enrich_candidates_with_local_search
 from multicolumn_epub.deep_extractor import fix_broken_pdf_words, reattach_drop_caps
+from multicolumn_epub.pipeline import build_deep_epub_bundle
 
 
 class MultiColumnEpubTests(unittest.TestCase):
@@ -226,6 +231,274 @@ class MultiColumnEpubTests(unittest.TestCase):
             self.assertEqual(report["markdown"]["chrome_bleed_count"], 0)
             self.assertEqual(report["epub"]["local_path_leak_count"], 0)
             self.assertEqual(audit_article_text(body)["broken_word_count"], 0)
+
+    def _make_ir(self, article_id: str, text: str, pages: list[int] | None = None) -> ArticleIR:
+        return ArticleIR(
+            article_id=article_id,
+            category="deep_feature",
+            newspaper_en="The Open Academic Chronicle",
+            newspaper_zh="开放学术纪事",
+            code="OAC",
+            section="Feature",
+            source_pages=pages or [1],
+            title=f"Title for {article_id}",
+            title_zh=f"导读标题 {article_id}",
+            overview_zh="中文导读卡片概述该文章的核心论点与研究背景。",
+            key_points_zh=["要点一：几何分栏保真", "要点二：原文逐字未删减"],
+            why_read_zh="精读价值在于观察长难句与论证结构。",
+            word_count=len(text.split()),
+            blocks=reflow_blocks(text, pages or [1]),
+        )
+
+    def test_validate_formal_articles_gate(self):
+        clean_a = (
+            "Archival researchers verified every column boundary across the multi-page broadsheet today. "
+            "Deterministic checks confirmed complete sentences from opening lead to final conclusion. "
+        ) * 3
+        clean_b = (
+            "Independent typographic evaluation showed zero split ligatures in the synthetic test corpus. "
+            "Readers received full verbatim prose alongside structured editorial guidance. "
+        ) * 3
+        res = validate_formal_articles([self._make_ir("OAC-P1-a", clean_a), self._make_ir("OAC-P2-b", clean_b, [2])])
+        self.assertEqual(res["articles"], 2)
+        self.assertEqual(res["unique_bodies"], 2)
+        self.assertGreater(res["total_words"], 80)
+
+        with self.assertRaises(ValueError):
+            validate_formal_articles([])
+
+        dup_a = self._make_ir("OAC-P1-dup1", clean_a)
+        dup_b = self._make_ir("OAC-P1-dup2", "   ".join(clean_a.upper().split()))
+        with self.assertRaisesRegex(ValueError, "duplicate article body"):
+            validate_formal_articles([dup_a, dup_b])
+
+        with self.assertRaisesRegex(ValueError, "broken words"):
+            validate_formal_articles([
+                self._make_ir("OAC-P1-lig", "Officials reviewed the fi nal archival draft carefully today. " * 4)
+            ])
+
+        with self.assertRaisesRegex(ValueError, "unresolved jump or truncation"):
+            validate_formal_articles([
+                self._make_ir("OAC-P1-jmp", "Reporting continued across the section. Continued on Page A14")
+            ])
+
+        with self.assertRaisesRegex(ValueError, "unresolved jump or truncation"):
+            validate_formal_articles([
+                self._make_ir("OAC-P1-note", "Archival paragraph text ends here. [注：原报此处缺失]")
+            ])
+
+        with self.assertRaisesRegex(ValueError, "incomplete ending"):
+            validate_formal_articles([
+                self._make_ir("OAC-P1-inc", "This sentence abruptly stops without terminal punctuation")
+            ])
+
+    def test_publish_no_clobber(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            staged = tdir / ".staged.epub"
+            dest = tdir / "out" / "final.epub"
+            staged.write_bytes(b"formal-epub-v1")
+            publish_no_clobber(staged, dest)
+            self.assertFalse(staged.exists())
+            self.assertEqual(dest.read_bytes(), b"formal-epub-v1")
+
+            staged2 = tdir / ".staged2.epub"
+            staged2.write_bytes(b"formal-epub-v2")
+            with self.assertRaises(FileExistsError):
+                publish_no_clobber(staged2, dest)
+            self.assertFalse(staged2.exists())
+            self.assertEqual(dest.read_bytes(), b"formal-epub-v1")
+
+    def test_strict_proofread_merge_and_source_sha256(self):
+        orig = "Economists reviewed the advan\n\ntages of longform archival publishing today. " * 6
+        clean = "Economists reviewed the advantages of longform archival publishing today. " * 6
+        ok_note, errs_note = validate_proofread_record(orig, clean.rstrip() + " [注：原报此处缺失]")
+        self.assertFalse(ok_note)
+        self.assertIn("untrusted_editorial_ending_annotation", errs_note)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            pdf_p = generate_synthetic_broadsheet(tdir / "open_academic_chronicle.pdf")
+            plans = [{"code": "OAC", "source_path": str(pdf_p)}]
+            ir = self._make_ir("OAC-P1-sha1", orig, [1])
+            pr_dir = tdir / "proofread"
+
+            exp = export_proofread_batches([ir], pr_dir, source_dir=tdir, plans=plans)
+            self.assertEqual(exp["total_articles"], 1)
+            in_payload = json.loads((pr_dir / "proofread_in" / "batch_01.json").read_text(encoding="utf-8"))
+            expected_sha = hashlib.sha256(pdf_p.read_bytes()).hexdigest()
+            self.assertEqual(in_payload["articles"][0]["source_sha256"], expected_sha)
+
+            # Re-exporting a changed article into the same directory must fail no-clobber check
+            ir_changed = self._make_ir("OAC-P1-other", clean, [1])
+            with self.assertRaises(FileExistsError):
+                export_proofread_batches([ir_changed], pr_dir, source_dir=tdir, plans=plans)
+
+            out_file = pr_dir / "proofread_out" / "batch_01.json"
+            base_rec = {
+                "article_id": "OAC-P1-sha1",
+                "verified_title": ir.title,
+                "proofread_text": clean,
+                "removed_bleed": False,
+                "appended_missing_ending": False,
+                "source_verified": True,
+                "full_body_verified": True,
+                "continuations_verified": True,
+                "input_truncated": False,
+            }
+
+            # Reject input_truncated=True
+            out_file.write_text(
+                json.dumps({"articles": [{**base_rec, "input_truncated": True}]}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "incomplete_review"):
+                merge_proofread_batches([self._make_ir("OAC-P1-sha1", orig, [1])], pr_dir, strict=True)
+
+            # Reject source_verified=False
+            out_file.write_text(
+                json.dumps({"articles": [{**base_rec, "source_verified": False}]}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "incomplete_review"):
+                merge_proofread_batches([self._make_ir("OAC-P1-sha1", orig, [1])], pr_dir, strict=True)
+
+            # Reject modified PDF hash
+            out_file.write_text(json.dumps({"articles": [base_rec]}), encoding="utf-8")
+            orig_pdf_bytes = pdf_p.read_bytes()
+            pdf_p.write_bytes(orig_pdf_bytes + b"\n%modified")
+            with self.assertRaisesRegex(ValueError, "source_edition_changed"):
+                merge_proofread_batches([self._make_ir("OAC-P1-sha1", orig, [1])], pr_dir, strict=True)
+
+            # Restore PDF hash -> strict merge passes
+            pdf_p.write_bytes(orig_pdf_bytes)
+            ir_pass = self._make_ir("OAC-P1-sha1", orig, [1])
+            mres = merge_proofread_batches([ir_pass], pr_dir, strict=True)
+            self.assertEqual(mres["applied"], 1)
+            self.assertEqual(mres["rejected"], [])
+            self.assertEqual(mres["ends_clean_final"], 1)
+
+    def test_strict_release_pipeline_and_bilingual_uncut_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            pdf_p = generate_synthetic_broadsheet(tdir / "open_academic_chronicle.pdf")
+            plans = [{"code": "OAC", "source_path": str(pdf_p)}]
+            (tdir / "page_plans_demo.json").write_text(json.dumps(plans), encoding="utf-8")
+
+            aid = "OAC-P1-bilingual1"
+            index_payload = {
+                "date_label": "demo",
+                "articles": [{
+                    "article_id": aid,
+                    "code": "OAC",
+                    "newspaper_en": "The Open Academic Chronicle",
+                    "newspaper_zh": "开放学术纪事",
+                    "source_pdf_page": 1,
+                    "merged_pages": [1],
+                    "bbox_norm": [0.06, 0.11, 0.60, 0.19],
+                    "section": "Opinion",
+                    "page_type": "opinion",
+                    "flagship_columns": ["Editorial Board"],
+                    "byline": "By Ada Lovelace Research Group",
+                    "title": "Local-First Document Engines Cut Reflow Errors in Archival Publishing",
+                    "title_zh": "保留多栏原版英文全文与中文导读的双层结构",
+                    "overview_zh": "中文导读卡片提供主题脉络与背景提示，下方正文完整保留英文原版措辞。",
+                    "key_points_zh": ["双语导读卡片置于篇首", "英文正文百分之百未删减"],
+                    "why_read_zh": "对比导读结构与原版句法细节。",
+                    "full_text": "",
+                    "word_count": 320,
+                    "importance": 5,
+                }],
+            }
+            idx_path = tdir / "articles_index_demo.json"
+            idx_path.write_text(json.dumps(index_payload, ensure_ascii=False), encoding="utf-8")
+
+            pr_dir = tdir / "proofread"
+            exp_res = build_deep_epub_bundle(
+                target_dir=tdir,
+                date_label="demo",
+                index_json=idx_path,
+                use_local_search=False,
+                extract_figures=False,
+                deliver=False,
+                allowed_codes=None,
+                export_proofread_dir=pr_dir,
+                strict_release=True,
+            )
+            self.assertEqual(exp_res["mode"], "export_proofread")
+
+            exported = json.loads((pr_dir / "proofread_in" / "batch_01.json").read_text(encoding="utf-8"))
+            exported_art = exported["articles"][0]
+            self.assertTrue(exported_art.get("source_sha256"))
+            uncut_english = exported_art["raw_text"].strip()
+            self.assertGreaterEqual(len(uncut_english.split()), 80)
+
+            (pr_dir / "proofread_out" / "batch_01.json").write_text(
+                json.dumps({
+                    "articles": [{
+                        "article_id": aid,
+                        "verified_title": "Local-First Document Engines Cut Reflow Errors in Archival Publishing",
+                        "proofread_text": uncut_english,
+                        "source_verified": True,
+                        "full_body_verified": True,
+                        "continuations_verified": True,
+                        "input_truncated": False,
+                    }]
+                }),
+                encoding="utf-8",
+            )
+
+            out_epub = tdir / "out" / "demo_strict.epub"
+            out_md = tdir / "out" / "demo_strict.md"
+            res = build_deep_epub_bundle(
+                target_dir=tdir,
+                date_label="demo",
+                index_json=idx_path,
+                out_epub=out_epub,
+                out_md=out_md,
+                use_local_search=False,
+                extract_figures=False,
+                deliver=False,
+                allowed_codes=None,
+                proofread_dir=pr_dir,
+                strict_release=True,
+            )
+            self.assertEqual(res["epub_result"]["formal_release_audit"]["articles"], 1)
+            self.assertTrue(res["epub_result"]["validation"]["valid"])
+
+            # Strict release refuses overwriting existing deliverables
+            with self.assertRaises(FileExistsError):
+                build_deep_epub_bundle(
+                    target_dir=tdir,
+                    date_label="demo",
+                    index_json=idx_path,
+                    out_epub=out_epub,
+                    out_md=out_md,
+                    use_local_search=False,
+                    extract_figures=False,
+                    deliver=False,
+                    allowed_codes=None,
+                    proofread_dir=pr_dir,
+                    strict_release=True,
+                )
+
+            md_text = out_md.read_text(encoding="utf-8")
+            self.assertIn("保留多栏原版英文全文与中文导读的双层结构", md_text)
+            self.assertIn("中文导读卡片提供主题脉络与背景提示", md_text)
+            for para in [p.strip() for p in uncut_english.split("\n\n") if p.strip()]:
+                self.assertIn(para, md_text)
+
+            with zipfile.ZipFile(out_epub) as zf:
+                xhtml_blob = "\n".join(
+                    zf.read(n).decode("utf-8")
+                    for n in zf.namelist()
+                    if n.startswith("OEBPS/text/art_") and n.endswith(".xhtml")
+                )
+            self.assertIn("guide-card", xhtml_blob)
+            self.assertIn("保留多栏原版英文全文与中文导读的双层结构", xhtml_blob)
+            self.assertIn("双语导读卡片置于篇首", xhtml_blob)
+            for para in [p.strip() for p in uncut_english.split("\n\n") if p.strip()]:
+                self.assertIn(para, xhtml_blob)
 
 
 if __name__ == "__main__":
